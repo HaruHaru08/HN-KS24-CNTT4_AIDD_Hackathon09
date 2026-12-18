@@ -98,6 +98,9 @@ export default function App() {
     try {
       await increaseRequest(requestId, { newQuantity });
       setBanner({ type: "ok", text: `Đã tăng yêu cầu #${requestId}` });
+      if (historyRequestId === requestId) {
+        await handleHistory(requestId);
+      }
       await refreshList();
     } catch (err) {
       setBanner({ type: "err", text: err.message });
@@ -193,12 +196,14 @@ export default function App() {
           <thead><tr><th>ID</th><th>Vật tư</th><th>Phòng ban</th><th>Ngày cần</th><th>Số lượng</th><th>Tiền hàng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
           <tbody>{requests.map((request) => (
             <tr key={request.id}>
-              <td>{request.id}</td><td>{request.material?.name}</td><td>{request.departmentName}</td><td>{request.neededDate}</td><td>{request.quantity}</td><td>{money(request.baseAmount + request.addedAmount)}</td><td>{STATUS_LABELS[request.status] || request.status}</td>
+              <td>{request.id}</td><td>{request.material?.name}</td><td>{request.departmentName}</td><td>{request.neededDate}</td><td>{request.quantity} {request.material?.unit}</td><td>{money(request.status === "ISSUED" ? request.totalAmount : request.baseAmount + request.addedAmount)}</td><td>{STATUS_LABELS[request.status] || request.status}</td>
               <td>
-                {request.status === "PENDING" && <button onClick={() => handleApprove(request.id)}>Duyệt</button>}
-                {(request.status === "PENDING" || request.status === "APPROVED") && <button onClick={() => handleIncrease(request.id, request.quantity)}>Tăng</button>}
-                {request.status === "APPROVED" && <button onClick={() => handleIssue(request.id)}>Xuất kho</button>}
-                <button onClick={() => handleHistory(request.id)}>Lịch sử</button>
+                <div className="actions">
+                  {request.status === "PENDING" && <button onClick={() => handleApprove(request.id)}>Duyệt</button>}
+                  {(request.status === "PENDING" || request.status === "APPROVED") && <button onClick={() => handleIncrease(request.id, request.quantity)}>Tăng</button>}
+                  {request.status === "APPROVED" && <button onClick={() => handleIssue(request.id)}>Xuất kho</button>}
+                  <button className="secondary" onClick={() => handleHistory(request.id)}>Lịch sử</button>
+                </div>
               </td>
             </tr>
           ))}</tbody>
