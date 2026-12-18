@@ -180,3 +180,59 @@ Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `g
 ```text
 (Dán kết quả tại đây)
 ```
+
+---
+
+## 7. Bằng chứng chạy thật – mục 4.3 (Xuất kho và báo cáo)
+
+### Bước 3 – duyệt yêu cầu
+
+Lệnh backend và build:
+
+```shell
+cd stockroom-supply/backend
+.\gradlew.bat compileJava
+npm run build
+```
+
+Compile backend: `BUILD SUCCESSFUL`. Frontend Vite build: `32 modules transformed`, build thành công.
+
+#### Ca thành công – duyệt #1 từ PENDING sang APPROVED
+
+Lệnh:
+
+```shell
+curl.exe -i -X POST http://localhost:8080/api/requests/1/approve
+```
+
+Kết quả: `HTTP/1.1 200`, response trả trực tiếp IssueRequest với `status: "APPROVED"`.
+
+#### Ca lỗi – neededDate đã qua
+
+Lệnh:
+
+```shell
+curl.exe -i -X POST http://localhost:8080/api/requests/3/approve
+```
+
+Kết quả: `HTTP/1.1 409`, `{"error":"The needed date has passed"}`.
+
+#### Ca lỗi – yêu cầu không còn PENDING
+
+Lệnh:
+
+```shell
+curl.exe -i -X POST http://localhost:8080/api/requests/4/approve
+```
+
+Kết quả: `HTTP/1.1 409`, `{"error":"Only PENDING requests can be approved"}`.
+
+#### Ca lỗi – ID không tồn tại
+
+Lệnh:
+
+```shell
+curl.exe -i -X POST http://localhost:8080/api/requests/999/approve
+```
+
+Kết quả: `HTTP/1.1 404`, `{"error":"Request not found"}`.

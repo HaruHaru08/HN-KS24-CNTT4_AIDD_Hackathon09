@@ -31,3 +31,11 @@ export async function createRequest(payload) {
     }),
   );
 }
+
+export async function approveRequest(id) {
+  return parseResponse(
+    await fetch(`/api/requests/${id}/approve`, {
+      method: "POST",
+    }),
+  );
+}

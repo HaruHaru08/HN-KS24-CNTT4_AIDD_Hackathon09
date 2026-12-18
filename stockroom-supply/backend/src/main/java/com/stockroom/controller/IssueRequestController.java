@@ -25,6 +25,11 @@ public class IssueRequestController {
     return Map.of("requests", issueRequestService.listRequests(status, month));
   }
 
+  @PostMapping("/{id}/approve")
+  public IssueRequest approveRequest(@PathVariable Long id) {
+    return issueRequestService.approveRequest(id);
+  }
+
   @PostMapping
   public ResponseEntity<Map<String, IssueRequest>> createRequest(@RequestBody CreateIssueRequest request) {
     IssueRequest created = issueRequestService.createRequest(request);

@@ -14,6 +14,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class IssueRequestService {
@@ -123,6 +124,20 @@ public class IssueRequestService {
     request.setUnitPrice(material.getUnitPrice());
     request.setBaseAmount(quantity * material.getUnitPrice());
     request.setStatus(RequestStatus.PENDING);
+    return issueRequestRepository.save(request);
+  }
+
+  @Transactional
+  public IssueRequest approveRequest(Long requestId) {
+    IssueRequest request = issueRequestRepository.findById(requestId)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Request not found"));
+    if (request.getStatus() != RequestStatus.PENDING) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only PENDING requests can be approved");
+    }
+    if (request.getNeededDate().isBefore(getToday())) {
+      throw new ApiException(HttpStatus.CONFLICT, "The needed date has passed");
+    }
+    request.setStatus(RequestStatus.APPROVED);
     return issueRequestRepository.save(request);
   }
 }

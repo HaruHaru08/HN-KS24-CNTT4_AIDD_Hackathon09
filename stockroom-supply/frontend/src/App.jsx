@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createRequest, fetchHealth, fetchMaterials, fetchRequests } from "./api/requestsApi";
+import { approveRequest, createRequest, fetchHealth, fetchMaterials, fetchRequests } from "./api/requestsApi";
 
 const INITIAL_FORM = {
   materialId: "1",
@@ -56,6 +56,16 @@ export default function App() {
       const data = await createRequest({ ...form, materialId: Number(form.materialId), quantity: Number(form.quantity) });
       setBanner({ type: "ok", text: `Đã tạo yêu cầu #${data.request.id}` });
       setForm(INITIAL_FORM);
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleApprove(requestId) {
+    try {
+      await approveRequest(requestId);
+      setBanner({ type: "ok", text: `Đã duyệt yêu cầu #${requestId}` });
       await refreshList();
     } catch (err) {
       setBanner({ type: "err", text: err.message });
@@ -139,7 +149,7 @@ export default function App() {
         <table>
           <thead>
             <tr>
-              <th>ID</th><th>Vật tư</th><th>Phòng ban</th><th>Ngày cần</th><th>Số lượng</th><th>Tiền hàng</th><th>Trạng thái</th>
+              <th>ID</th><th>Vật tư</th><th>Phòng ban</th><th>Ngày cần</th><th>Số lượng</th><th>Tiền hàng</th><th>Trạng thái</th><th>Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -152,6 +162,11 @@ export default function App() {
                 <td>{request.quantity}</td>
                 <td>{money(request.baseAmount + request.addedAmount)}</td>
                 <td>{STATUS_LABELS[request.status] || request.status}</td>
+                <td>
+                  {request.status === "PENDING" && (
+                    <button onClick={() => handleApprove(request.id)}>Duyệt</button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
