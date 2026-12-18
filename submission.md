@@ -236,3 +236,47 @@ curl.exe -i -X POST http://localhost:8080/api/requests/999/approve
 ```
 
 Kết quả: `HTTP/1.1 404`, `{"error":"Request not found"}`.
+
+### Bước 4 – tăng số lượng và lịch sử
+
+Lệnh backend và build:
+
+```shell
+cd stockroom-supply/backend
+.\gradlew.bat clean compileJava
+.\gradlew.bat bootRun
+
+cd stockroom-supply/frontend
+npm run build
+```
+
+Backend compile: `BUILD SUCCESSFUL`. Frontend Vite build: `32 modules transformed`, build thành công.
+
+#### #5 – ba lần tăng và fee lần 3
+
+Body lần 1 `{ "newQuantity": 120 }`: `HTTP/1.1 200`, fee `120000`, quantity `120`, modifyCount `1`.
+
+Body lần 2 `{ "newQuantity": 160 }`: `HTTP/1.1 200`, fee `228000`, quantity `160`, modifyCount `2`.
+
+Body lần 3 `{ "newQuantity": 210 }`: `HTTP/1.1 200`, fee `276000`, quantity `210`, modifyCount `3`. Lịch sử có ba dòng 20/40/50 đơn vị.
+
+Body lần 4 `{ "newQuantity": 220 }`: `HTTP/1.1 409`, `{"error":"Maximum increase count reached"}`.
+
+#### #6 – tăng đúng tồn kho và vượt tồn kho
+
+Body `{ "newQuantity": 12 }`: `HTTP/1.1 200`, quantity `12`, fee `6900000`, lịch sử thành công.
+
+Body `{ "newQuantity": 13 }`: `HTTP/1.1 409`, `{"error":"New quantity exceeds available stock"}`.
+
+#### #7, #3 và ID không tồn tại
+
+- #7 đã modifyCount `3`: `409 Maximum increase count reached`.
+- #3 có neededDate trước TODAY và payload hợp lệ: `409 The needed date has passed`.
+- ID `999`: `404 Request not found`.
+
+#### Payload sai và lịch sử
+
+- Chuỗi `"60"`: `400 newQuantity must be a whole number`.
+- Số thập phân `60.5`: `400 newQuantity must be a whole number`.
+- Thiếu body: `400 newQuantity must be a whole number`.
+- `GET /api/requests/6/history`: `HTTP/1.1 200`, trả một dòng lịch sử 6 → 12 với fee `6900000`.

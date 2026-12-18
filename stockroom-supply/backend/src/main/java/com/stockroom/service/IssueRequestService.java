@@ -1,16 +1,22 @@
 package com.stockroom.service;
 
 import com.stockroom.dto.CreateIssueRequest;
+import com.stockroom.dto.IncreaseQuantityRequest;
 import com.stockroom.exception.ApiException;
+import com.stockroom.model.IssueQuantityHistory;
 import com.stockroom.model.IssueRequest;
 import com.stockroom.model.Material;
 import com.stockroom.model.RequestStatus;
+import com.stockroom.repository.IssueQuantityHistoryRepository;
 import com.stockroom.repository.IssueRequestRepository;
 import com.stockroom.repository.MaterialRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,16 +24,22 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class IssueRequestService {
+  private static final int MAX_INCREASE_COUNT = 3;
+  private static final int MAX_ADDED_UNITS = 60;
+
   private final IssueRequestRepository issueRequestRepository;
   private final MaterialRepository materialRepository;
+  private final IssueQuantityHistoryRepository issueQuantityHistoryRepository;
   private final String configuredToday;
 
   public IssueRequestService(
       IssueRequestRepository issueRequestRepository,
       MaterialRepository materialRepository,
+      IssueQuantityHistoryRepository issueQuantityHistoryRepository,
       @Value("${stockroom.today:2026-12-18}") String configuredToday) {
     this.issueRequestRepository = issueRequestRepository;
     this.materialRepository = materialRepository;
+    this.issueQuantityHistoryRepository = issueQuantityHistoryRepository;
     this.configuredToday = configuredToday;
   }
 
@@ -139,5 +151,81 @@ public class IssueRequestService {
     }
     request.setStatus(RequestStatus.APPROVED);
     return issueRequestRepository.save(request);
+  }
+
+  @Transactional
+  public Map<String, Object> increaseQuantity(Long requestId, IncreaseQuantityRequest payload) {
+    IssueRequest request = issueRequestRepository.findByIdForUpdate(requestId)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Request not found"));
+
+    if (payload == null || payload.getNewQuantity() == null) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "newQuantity must be a whole number");
+    }
+
+    int newQuantity = payload.getNewQuantity();
+    int oldQuantity = request.getQuantity();
+    if (newQuantity <= oldQuantity) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "newQuantity must be greater than the current quantity");
+    }
+
+    int addedQuantity = newQuantity - oldQuantity;
+    if (newQuantity % request.getMaterial().getPackSize() != 0) {
+      throw new ApiException(HttpStatus.BAD_REQUEST,
+          "newQuantity must be a multiple of the pack size (" + request.getMaterial().getPackSize() + ")");
+    }
+    if (addedQuantity > MAX_ADDED_UNITS) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot add more than 60 units per increase");
+    }
+    if (request.getStatus() != RequestStatus.PENDING && request.getStatus() != RequestStatus.APPROVED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only PENDING or APPROVED requests can be increased");
+    }
+    if (request.getNeededDate().isBefore(getToday())) {
+      throw new ApiException(HttpStatus.CONFLICT, "The needed date has passed");
+    }
+    if (request.getModifyCount() >= MAX_INCREASE_COUNT) {
+      throw new ApiException(HttpStatus.CONFLICT, "Maximum increase count reached");
+    }
+
+    Material material = materialRepository.findByIdForUpdate(request.getMaterial().getId())
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Material not found"));
+    if (newQuantity > material.getStockQuantity()) {
+      throw new ApiException(HttpStatus.CONFLICT, "New quantity exceeds available stock");
+    }
+
+    int fee = calculateIncreaseFee(request.getUnitPrice(), addedQuantity);
+    request.setQuantity(newQuantity);
+    request.setModifyCount(request.getModifyCount() + 1);
+    request.setAddedAmount(request.getAddedAmount() + fee);
+    issueRequestRepository.save(request);
+
+    IssueQuantityHistory history = new IssueQuantityHistory();
+    history.setIssueRequest(request);
+    history.setOldQuantity(oldQuantity);
+    history.setNewQuantity(newQuantity);
+    history.setAddedQuantity(addedQuantity);
+    history.setFee(fee);
+    history.setPerformedDate(getToday());
+    issueQuantityHistoryRepository.save(history);
+
+    List<IssueQuantityHistory> allHistory = issueQuantityHistoryRepository.findAllByIssueRequestOrderByIdAsc(request);
+    return Map.of("request", request, "fee", fee, "history", allHistory);
+  }
+
+  public int calculateIncreaseFee(int unitPrice, int addedQuantity) {
+    int n1 = Math.min(addedQuantity, 20);
+    int n2 = Math.min(Math.max(addedQuantity - 20, 0), 20);
+    int n3 = Math.max(addedQuantity - 40, 0);
+    long weightedHundredths = (long) n1 * 100 + (long) n2 * 90 + (long) n3 * 80;
+    BigDecimal fee = BigDecimal.valueOf((long) unitPrice)
+        .multiply(BigDecimal.valueOf(weightedHundredths))
+        .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+    return fee.intValueExact();
+  }
+
+  public Map<String, Object> getQuantityHistory(Long requestId) {
+    IssueRequest request = issueRequestRepository.findById(requestId)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Request not found"));
+    List<IssueQuantityHistory> history = issueQuantityHistoryRepository.findAllByIssueRequestOrderByIdAsc(request);
+    return Map.of("history", history);
   }
 }
