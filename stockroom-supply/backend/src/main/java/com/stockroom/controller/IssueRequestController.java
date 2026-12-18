@@ -19,8 +19,10 @@ public class IssueRequestController {
   }
 
   @GetMapping
-  public Map<String, List<IssueRequest>> listRequests(@RequestParam(required = false) String status) {
-    return Map.of("requests", issueRequestService.listRequests(status));
+  public Map<String, List<IssueRequest>> listRequests(
+      @RequestParam(required = false) String status,
+      @RequestParam(required = false) String month) {
+    return Map.of("requests", issueRequestService.listRequests(status, month));
   }
 
   @PostMapping

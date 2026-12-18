@@ -28,7 +28,7 @@ export default function App() {
   const [materials, setMaterials] = useState([]);
   const [requests, setRequests] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
-  const [filters, setFilters] = useState({ status: "" });
+  const [filters, setFilters] = useState({ status: "", month: "" });
   const [banner, setBanner] = useState(null);
 
   async function refreshList(nextFilters = filters) {
@@ -130,6 +130,11 @@ export default function App() {
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
+          <input
+            type="month"
+            value={filters.month}
+            onChange={(e) => changeFilter("month", e.target.value)}
+          />
         </div>
         <table>
           <thead>

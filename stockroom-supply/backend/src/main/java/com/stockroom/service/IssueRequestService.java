@@ -8,6 +8,7 @@ import com.stockroom.model.RequestStatus;
 import com.stockroom.repository.IssueRequestRepository;
 import com.stockroom.repository.MaterialRepository;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,11 +45,22 @@ public class IssueRequestService {
     }
   }
 
+  public YearMonth parseStrictMonth(String rawMonth, String fieldName) {
+    if (rawMonth == null || !rawMonth.matches("^\\d{4}-\\d{2}$")) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be a valid YYYY-MM month");
+    }
+    try {
+      return YearMonth.parse(rawMonth);
+    } catch (DateTimeParseException ex) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " is not a valid month");
+    }
+  }
+
   public List<Material> listMaterials() {
     return materialRepository.findAllByOrderByIdAsc();
   }
 
-  public List<IssueRequest> listRequests(String statusFilter) {
+  public List<IssueRequest> listRequests(String statusFilter, String monthFilter) {
     RequestStatus status = null;
     if (statusFilter != null && !statusFilter.isEmpty()) {
       try {
@@ -58,10 +70,22 @@ public class IssueRequestService {
       }
     }
 
+    YearMonth month = null;
+    if (monthFilter != null && !monthFilter.isEmpty()) {
+      month = parseStrictMonth(monthFilter, "month");
+    }
+
     List<IssueRequest> requests = issueRequestRepository.findAllByOrderByIdAsc();
     if (status != null) {
       final RequestStatus targetStatus = status;
       requests = requests.stream().filter(r -> r.getStatus() == targetStatus).toList();
+    }
+    if (month != null) {
+      LocalDate start = month.atDay(1);
+      LocalDate end = month.plusMonths(1).atDay(1);
+      requests = requests.stream()
+          .filter(r -> !r.getNeededDate().isBefore(start) && r.getNeededDate().isBefore(end))
+          .toList();
     }
     return requests;
   }
