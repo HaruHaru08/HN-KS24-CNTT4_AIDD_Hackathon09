@@ -7,6 +7,7 @@ import {
   fetchRequests,
   fetchRequestHistory,
   increaseRequest,
+  issueRequest,
 } from "./api/requestsApi";
 
 const INITIAL_FORM = {
@@ -101,6 +102,18 @@ export default function App() {
     }
   }
 
+  async function handleIssue(requestId) {
+    const raw = window.prompt("Hình thức giao (PICKUP hoặc DOOR)", "PICKUP");
+    if (raw === null) return;
+    try {
+      const updated = await issueRequest(requestId, { deliveryType: raw });
+      setBanner({ type: "ok", text: `Đã xuất kho yêu cầu #${requestId} · Tổng tiền: ${money(updated.totalAmount)}` });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
   function changeFilter(field, value) {
     const next = { ...filters, [field]: value };
     setFilters(next);
@@ -163,6 +176,7 @@ export default function App() {
               <td>
                 {request.status === "PENDING" && <button onClick={() => handleApprove(request.id)}>Duyệt</button>}
                 {(request.status === "PENDING" || request.status === "APPROVED") && <button onClick={() => handleIncrease(request.id, request.quantity)}>Tăng</button>}
+                {request.status === "APPROVED" && <button onClick={() => handleIssue(request.id)}>Xuất kho</button>}
                 <button onClick={() => handleHistory(request.id)}>Lịch sử</button>
               </td>
             </tr>

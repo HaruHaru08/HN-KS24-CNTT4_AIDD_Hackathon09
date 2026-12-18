@@ -1,8 +1,10 @@
 package com.stockroom.service;
 
 import com.stockroom.dto.CreateIssueRequest;
+import com.stockroom.dto.IssueDeliveryRequest;
 import com.stockroom.dto.IncreaseQuantityRequest;
 import com.stockroom.exception.ApiException;
+import com.stockroom.model.DeliveryType;
 import com.stockroom.model.IssueQuantityHistory;
 import com.stockroom.model.IssueRequest;
 import com.stockroom.model.Material;
@@ -26,6 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class IssueRequestService {
   private static final int MAX_INCREASE_COUNT = 3;
   private static final int MAX_ADDED_UNITS = 60;
+  private static final int DELIVERY_FREE_THRESHOLD = 1_500_000;
+  private static final int DOOR_DELIVERY_FEE = 30_000;
+  private static final int MIN_HANDLING_FEE = 10_000;
 
   private final IssueRequestRepository issueRequestRepository;
   private final MaterialRepository materialRepository;
@@ -227,5 +232,59 @@ public class IssueRequestService {
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Request not found"));
     List<IssueQuantityHistory> history = issueQuantityHistoryRepository.findAllByIssueRequestOrderByIdAsc(request);
     return Map.of("history", history);
+  }
+
+  @Transactional
+  public IssueRequest issueRequest(Long requestId, IssueDeliveryRequest payload) {
+    IssueRequest request = issueRequestRepository.findByIdForUpdate(requestId)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Request not found"));
+
+    DeliveryType deliveryType = DeliveryType.PICKUP;
+    if (payload != null && payload.getDeliveryType() != null && !payload.getDeliveryType().isNull()) {
+      var node = payload.getDeliveryType();
+      if (!node.isTextual()) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid deliveryType");
+      }
+      String rawDeliveryType = node.textValue();
+      if (rawDeliveryType.isEmpty()) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid deliveryType");
+      }
+      try {
+        deliveryType = DeliveryType.valueOf(rawDeliveryType);
+      } catch (IllegalArgumentException ex) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid deliveryType");
+      }
+    }
+
+    if (request.getStatus() != RequestStatus.APPROVED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only APPROVED requests can be issued");
+    }
+
+    Material material = materialRepository.findByIdForUpdate(request.getMaterial().getId())
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Material not found"));
+    if (request.getQuantity() > material.getStockQuantity()) {
+      throw new ApiException(HttpStatus.CONFLICT, "Not enough stock for this material");
+    }
+
+    int provisionalAmount = request.getBaseAmount() + request.getAddedAmount();
+    int handlingFee = provisionalAmount * 2 / 100;
+    handlingFee = handlingFee - (handlingFee % 1000);
+    handlingFee = Math.max(handlingFee, MIN_HANDLING_FEE);
+
+    int deliveryFee = 0;
+    if (deliveryType == DeliveryType.DOOR && provisionalAmount < DELIVERY_FREE_THRESHOLD) {
+      deliveryFee = DOOR_DELIVERY_FEE;
+    }
+
+    material.setStockQuantity(material.getStockQuantity() - request.getQuantity());
+    materialRepository.save(material);
+
+    request.setDeliveryType(deliveryType);
+    request.setHandlingFee(handlingFee);
+    request.setDeliveryFee(deliveryFee);
+    request.setTotalAmount(provisionalAmount + handlingFee + deliveryFee);
+    request.setIssuedDate(getToday());
+    request.setStatus(RequestStatus.ISSUED);
+    return issueRequestRepository.save(request);
   }
 }

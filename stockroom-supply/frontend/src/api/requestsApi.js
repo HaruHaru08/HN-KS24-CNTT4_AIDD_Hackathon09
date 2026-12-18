@@ -53,3 +53,13 @@ export async function increaseRequest(id, payload) {
 export async function fetchRequestHistory(id) {
   return parseResponse(await fetch(`/api/requests/${id}/history`));
 }
+
+export async function issueRequest(id, payload) {
+  return parseResponse(
+    await fetch(`/api/requests/${id}/issue`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  );
+}

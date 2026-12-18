@@ -280,3 +280,35 @@ Body `{ "newQuantity": 13 }`: `HTTP/1.1 409`, `{"error":"New quantity exceeds av
 - Số thập phân `60.5`: `400 newQuantity must be a whole number`.
 - Thiếu body: `400 newQuantity must be a whole number`.
 - `GET /api/requests/6/history`: `HTTP/1.1 200`, trả một dòng lịch sử 6 → 12 với fee `6900000`.
+
+### Bước 5 – xuất kho và tính phí
+
+Lệnh backend và build:
+
+```shell
+cd stockroom-supply/backend
+.\gradlew.bat compileJava
+.\gradlew.bat bootRun
+
+cd stockroom-supply/frontend
+npm run build
+```
+
+Backend compile: `BUILD SUCCESSFUL`. Frontend Vite build: `32 modules transformed`, build thành công (`dist/assets/index-ToXNvM9F.js 149.34 kB`).
+
+#### Ca thành công – xuất kho PICKUP, DOOR và biên phí
+
+- `#4` (`APPROVED`, tạm tính `2.500.000`, `{"deliveryType":"DOOR"}`): `HTTP/1.1 200`, `handlingFee: 50000`, `deliveryFee: 0`, `totalAmount: 2550000`, `issuedDate: "2026-12-18"`, `status: "ISSUED"`, tồn kho vật tư 7 giảm từ `25` xuống `15`.
+- `#5` (`APPROVED`, tạm tính `1.224.000`, `{"deliveryType":"DOOR"}`): `HTTP/1.1 200`, `handlingFee: 24000` (24.480 làm tròn xuống hàng nghìn), `deliveryFee: 30000`, `totalAmount: 1278000`, `issuedDate: "2026-12-18"`, `status: "ISSUED"`, tồn kho vật tư 5 giảm từ `400` xuống `190`.
+- `#1` (`APPROVED`, tạm tính `1.440.000`, `{"deliveryType":null}`): `HTTP/1.1 200`, mặc định `deliveryType: "PICKUP"`, `handlingFee: 28000`, `deliveryFee: 0`, `totalAmount: 1468000`, `issuedDate: "2026-12-18"`, `status: "ISSUED"`, tồn kho vật tư 1 giảm từ `150` xuống `130`.
+- Ca biên `#24` (tạm tính `420.000`, `{"deliveryType":"DOOR"}`): `HTTP/1.1 200`, `handlingFee: 10000` (mức tối thiểu), `deliveryFee: 30000`, `totalAmount: 460000`.
+- Ca biên `#25` (tạm tính `1.500.000`, `{"deliveryType":"DOOR"}`): `HTTP/1.1 200`, `handlingFee: 30000`, `deliveryFee: 0` (đạt ngưỡng miễn phí giao hàng), `totalAmount: 1530000`.
+
+#### Ca lỗi – sai deliveryType, không tồn tại, sai trạng thái, thiếu tồn kho
+
+- ID `999` với `{"deliveryType":"door"}`: `HTTP/1.1 404`, `{"error":"Request not found"}`.
+- `#4` với `{"deliveryType":"door"}`: `HTTP/1.1 400`, `{"error":"Invalid deliveryType"}`.
+- `#4` với `{"deliveryType":""}`: `HTTP/1.1 400`, `{"error":"Invalid deliveryType"}`.
+- `#2` (`PENDING`), `#13` (`ISSUED`), `#11` (`REJECTED`) với `{"deliveryType":"PICKUP"}`: `HTTP/1.1 409`, `{"error":"Only APPROVED requests can be issued"}`.
+- `#8` (`APPROVED`, quantity `40` > tồn kho `30`) với `{"deliveryType":"DOOR"}`: `HTTP/1.1 409`, `{"error":"Not enough stock for this material"}`, giữ nguyên trạng thái `APPROVED` và tồn kho `30`.
+- `#24` sau khi `ISSUED` gọi duyệt (`409 Only PENDING requests can be approved`) và tăng số lượng (`409 Only PENDING or APPROVED requests can be increased`).
