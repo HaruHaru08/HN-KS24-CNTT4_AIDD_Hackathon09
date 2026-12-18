@@ -1,7 +1,9 @@
 package com.stockroom.repository;
 
 import com.stockroom.model.IssueRequest;
+import com.stockroom.model.RequestStatus;
 import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +13,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface IssueRequestRepository extends JpaRepository<IssueRequest, Long> {
   List<IssueRequest> findAllByOrderByIdAsc();
+
+  List<IssueRequest> findAllByStatusAndIssuedDateGreaterThanEqualAndIssuedDateLessThan(
+      RequestStatus status, LocalDate start, LocalDate end);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select r from IssueRequest r where r.id = :id")

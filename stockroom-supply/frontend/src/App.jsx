@@ -4,6 +4,7 @@ import {
   createRequest,
   fetchHealth,
   fetchMaterials,
+  fetchMonthlyReport,
   fetchRequests,
   fetchRequestHistory,
   increaseRequest,
@@ -41,6 +42,8 @@ export default function App() {
   const [banner, setBanner] = useState(null);
   const [historyRequestId, setHistoryRequestId] = useState(null);
   const [history, setHistory] = useState([]);
+  const [reportMonth, setReportMonth] = useState("");
+  const [report, setReport] = useState(null);
 
   async function refreshList(nextFilters = filters) {
     try {
@@ -52,6 +55,15 @@ export default function App() {
       setToday(healthData.today);
       setRequests(requestsData.requests);
       setMaterials(materialsData.materials);
+      if (!reportMonth && healthData.today) {
+        const defaultMonth = healthData.today.slice(0, 7);
+        setReportMonth(defaultMonth);
+        const reportData = await fetchMonthlyReport(defaultMonth);
+        setReport(reportData);
+      } else if (reportMonth) {
+        const reportData = await fetchMonthlyReport(reportMonth);
+        setReport(reportData);
+      }
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
@@ -118,6 +130,15 @@ export default function App() {
     const next = { ...filters, [field]: value };
     setFilters(next);
     refreshList(next);
+  }
+
+  async function loadReport(targetMonth = reportMonth) {
+    try {
+      const data = await fetchMonthlyReport(targetMonth);
+      setReport(data);
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
   }
 
   return (
@@ -193,6 +214,45 @@ export default function App() {
           </table>
         </div>
       )}
+
+      <div className="card">
+        <h3>Báo cáo xuất kho theo tháng</h3>
+        <div className="filter-row">
+          <input
+            type="month"
+            value={reportMonth}
+            onChange={(e) => {
+              const nextMonth = e.target.value;
+              setReportMonth(nextMonth);
+              if (nextMonth) {
+                loadReport(nextMonth);
+              }
+            }}
+          />
+          <button type="button" onClick={() => loadReport(reportMonth)}>Xem báo cáo</button>
+        </div>
+        {report && (
+          <table>
+            <thead><tr><th>Loại vật tư</th><th>Số yêu cầu</th><th>Tổng số lượng</th><th>Tổng tiền</th></tr></thead>
+            <tbody>
+              {report.categories.map((row) => (
+                <tr key={row.category}>
+                  <td>{CATEGORY_LABELS[row.category] || row.category}</td>
+                  <td>{row.issuedRequestCount}</td>
+                  <td>{row.issuedQuantity}</td>
+                  <td>{money(row.totalAmount)}</td>
+                </tr>
+              ))}
+              <tr>
+                <td><strong>Tổng tháng {report.month}</strong></td>
+                <td><strong>{report.totalRequestCount}</strong></td>
+                <td><strong>{report.totalQuantity}</strong></td>
+                <td><strong>{money(report.totalAmount)}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   );
 }

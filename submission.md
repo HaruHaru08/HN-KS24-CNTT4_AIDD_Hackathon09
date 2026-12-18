@@ -312,3 +312,31 @@ Backend compile: `BUILD SUCCESSFUL`. Frontend Vite build: `32 modules transforme
 - `#2` (`PENDING`), `#13` (`ISSUED`), `#11` (`REJECTED`) với `{"deliveryType":"PICKUP"}`: `HTTP/1.1 409`, `{"error":"Only APPROVED requests can be issued"}`.
 - `#8` (`APPROVED`, quantity `40` > tồn kho `30`) với `{"deliveryType":"DOOR"}`: `HTTP/1.1 409`, `{"error":"Not enough stock for this material"}`, giữ nguyên trạng thái `APPROVED` và tồn kho `30`.
 - `#24` sau khi `ISSUED` gọi duyệt (`409 Only PENDING requests can be approved`) và tăng số lượng (`409 Only PENDING or APPROVED requests can be increased`).
+
+### Bước 6 – báo cáo xuất kho theo tháng
+
+Lệnh backend và build:
+
+```shell
+cd stockroom-supply/backend
+.\gradlew.bat compileJava
+.\gradlew.bat bootRun
+
+cd stockroom-supply/frontend
+npm run build
+```
+
+Backend compile: `BUILD SUCCESSFUL`. Frontend Vite build: `32 modules transformed`, build thành công (`dist/assets/index-D3BW8aHC.js 150.86 kB`).
+
+#### Ca thành công – `GET /api/reports/issued-monthly`
+
+- `month=2026-12`: `HTTP/1.1 200`, đủ 3 loại: `OFFICE` (`3` request, `120` đơn vị, `4655000`), `CLEANING` (`4`, `500`, `3337000`), `IT` (`4`, `22`, `7476000`); tổng tháng `11` request, `642` đơn vị, `15468000`.
+- `month=2026-11`: `HTTP/1.1 200`, `OFFICE` (`1`, `24`, `226000`), `CLEANING` (`0`, `0`, `0`), `IT` (`0`, `0`, `0`); tổng tháng `1` request, `24` đơn vị, `226000`.
+- `month=2025-12` (khác năm): `HTTP/1.1 200`, `OFFICE` (`1`, `50`, `3672000`), `CLEANING` (`1`, `16`, `878000`), `IT` (`0`, `0`, `0`); tổng tháng `2` request, `66` đơn vị, `4550000`.
+- `month=2026-01` (không có dữ liệu): `HTTP/1.1 200`, cả 3 loại và tổng tháng đều `0`.
+
+#### Ca lỗi – tham số `month`
+
+- Thiếu `month`: `HTTP/1.1 400`, `{"error":"month must be a valid YYYY-MM month"}`.
+- `month=2026-13`: `HTTP/1.1 400`, `{"error":"month is not a valid month"}`.
+- `month=2026-1`: `HTTP/1.1 400`, `{"error":"month must be a valid YYYY-MM month"}`.

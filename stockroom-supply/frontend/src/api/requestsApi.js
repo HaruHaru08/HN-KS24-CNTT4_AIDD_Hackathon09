@@ -63,3 +63,8 @@ export async function issueRequest(id, payload) {
     }),
   );
 }
+
+export async function fetchMonthlyReport(month) {
+  const query = month ? `?month=${encodeURIComponent(month)}` : "";
+  return parseResponse(await fetch(`/api/reports/issued-monthly${query}`));
+}

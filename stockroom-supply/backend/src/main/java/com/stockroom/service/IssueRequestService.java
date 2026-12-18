@@ -3,11 +3,13 @@ package com.stockroom.service;
 import com.stockroom.dto.CreateIssueRequest;
 import com.stockroom.dto.IssueDeliveryRequest;
 import com.stockroom.dto.IncreaseQuantityRequest;
+import com.stockroom.dto.MonthlyIssueReportResponse;
 import com.stockroom.exception.ApiException;
 import com.stockroom.model.DeliveryType;
 import com.stockroom.model.IssueQuantityHistory;
 import com.stockroom.model.IssueRequest;
 import com.stockroom.model.Material;
+import com.stockroom.model.MaterialCategory;
 import com.stockroom.model.RequestStatus;
 import com.stockroom.repository.IssueQuantityHistoryRepository;
 import com.stockroom.repository.IssueRequestRepository;
@@ -286,5 +288,48 @@ public class IssueRequestService {
     request.setIssuedDate(getToday());
     request.setStatus(RequestStatus.ISSUED);
     return issueRequestRepository.save(request);
+  }
+
+  public MonthlyIssueReportResponse getMonthlyIssuedReport(String rawMonth) {
+    YearMonth month = parseStrictMonth(rawMonth, "month");
+    LocalDate start = month.atDay(1);
+    LocalDate end = month.plusMonths(1).atDay(1);
+
+    List<IssueRequest> issuedRequests = issueRequestRepository
+        .findAllByStatusAndIssuedDateGreaterThanEqualAndIssuedDateLessThan(
+            RequestStatus.ISSUED, start, end);
+
+    Map<MaterialCategory, int[]> countsByCategory = new java.util.EnumMap<>(MaterialCategory.class);
+    Map<MaterialCategory, Long> amountsByCategory = new java.util.EnumMap<>(MaterialCategory.class);
+    for (MaterialCategory category : MaterialCategory.values()) {
+      countsByCategory.put(category, new int[] {0, 0});
+      amountsByCategory.put(category, 0L);
+    }
+
+    int totalRequestCount = 0;
+    int totalQuantity = 0;
+    long totalAmount = 0L;
+
+    for (IssueRequest req : issuedRequests) {
+      MaterialCategory category = req.getMaterial().getCategory();
+      int[] counts = countsByCategory.get(category);
+      counts[0] += 1;
+      counts[1] += req.getQuantity();
+      amountsByCategory.put(category, amountsByCategory.get(category) + req.getTotalAmount());
+
+      totalRequestCount += 1;
+      totalQuantity += req.getQuantity();
+      totalAmount += req.getTotalAmount();
+    }
+
+    List<MonthlyIssueReportResponse.CategorySummary> categories = new java.util.ArrayList<>();
+    for (MaterialCategory category : MaterialCategory.values()) {
+      int[] counts = countsByCategory.get(category);
+      categories.add(new MonthlyIssueReportResponse.CategorySummary(
+          category, counts[0], counts[1], amountsByCategory.get(category)));
+    }
+
+    return new MonthlyIssueReportResponse(
+        month.toString(), categories, totalRequestCount, totalQuantity, totalAmount);
   }
 }
