@@ -83,6 +83,10 @@ public class IssueRequestService {
     if (quantity == null || quantity < 1) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "quantity must be a whole number >= 1");
     }
+    if (quantity % material.getPackSize() != 0) {
+      throw new ApiException(HttpStatus.BAD_REQUEST,
+          "quantity must be a multiple of the pack size (" + material.getPackSize() + ")");
+    }
     if (quantity > material.getStockQuantity()) {
       throw new ApiException(HttpStatus.CONFLICT, "Not enough stock for this material");
     }

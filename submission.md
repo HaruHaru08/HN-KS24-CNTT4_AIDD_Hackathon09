@@ -21,15 +21,115 @@ Ghi đường dẫn các tệp quy ước dự án, đặc tả và kế hoạch
 
 ## 2. Bằng chứng chạy thật – mục 4.1 (Tạo yêu cầu, lọc theo tháng, duyệt)
 
-Ghi đầu vào và kết quả chạy thật: ca thành công và ca lỗi (VD: tạo yêu cầu sai quy cách, lọc tháng `2026-12`, tháng sai, duyệt yêu cầu đã qua ngày cần, duyệt yêu cầu không tồn tại).
+### Bước 1 – quy cách tạo yêu cầu
+
+Lệnh backend đã chạy:
 
 ```shell
-(Lệnh hoặc thao tác đã chạy)
+cd stockroom-supply/backend
+.\gradlew.bat compileJava
+.\gradlew.bat bootRun
 ```
 
-```text
-(Kết quả)
+Compile: `BUILD SUCCESSFUL`.
+
+#### Ca lỗi – quantity không là bội pack size
+
+Body `body.json`:
+
+```json
+{
+  "materialId": 2,
+  "departmentName": "Test Pack Size",
+  "neededDate": "2026-12-24",
+  "quantity": 25
+}
 ```
+
+Lệnh:
+
+```shell
+curl.exe -i -X POST http://localhost:8080/api/requests -H "Content-Type: application/json" -d "@body.json"
+```
+
+Kết quả:
+
+```text
+HTTP/1.1 400
+{"error":"quantity must be a multiple of the pack size (10)"}
+```
+
+#### Ca thành công – quantity là bội pack size
+
+Body `body.json`:
+
+```json
+{
+  "materialId": 2,
+  "departmentName": "Test Pack Size",
+  "neededDate": "2026-12-24",
+  "quantity": 30
+}
+```
+
+Lệnh:
+
+```shell
+curl.exe -i -X POST http://localhost:8080/api/requests -H "Content-Type: application/json" -d "@body.json"
+```
+
+Kết quả:
+
+```text
+HTTP/1.1 201
+{
+  "request": {
+    "id": 23,
+    "materialId": 2,
+    "quantity": 30,
+    "unitPrice": 4000,
+    "baseAmount": 120000,
+    "status": "PENDING"
+  }
+}
+```
+
+#### Ca lỗi – quantity vượt tồn kho
+
+Body `body.json`:
+
+```json
+{
+  "materialId": 5,
+  "departmentName": "Test Stock Limit",
+  "neededDate": "2026-12-24",
+  "quantity": 410
+}
+```
+
+Lệnh:
+
+```shell
+curl.exe -i -X POST http://localhost:8080/api/requests -H "Content-Type: application/json" -d "@body.json"
+```
+
+Kết quả:
+
+```text
+HTTP/1.1 409
+{"error":"Not enough stock for this material"}
+```
+
+#### Regression chức năng hiện có
+
+Lệnh và kết quả:
+
+```shell
+curl.exe -i "http://localhost:8080/api/requests?status=PENDING"
+curl.exe -i http://localhost:8080/api/materials
+```
+
+Cả hai endpoint đều trả `HTTP/1.1 200` và dữ liệu hợp lệ.
 
 ---
 
@@ -63,11 +163,13 @@ Ghi các ca: phí quản lý làm tròn xuống, phí quản lý tối thiểu, 
 
 ## 5. Phản biện mã agent – mục 4.4 (`sample-agent.diff`)
 
-| STT | Đoạn mã lỗi | Hậu quả khi chạy thật (ví dụ bằng dữ liệu mẫu) | Cách sửa đúng |
-| --- | ----------- | ---------------------------------------------- | ------------- |
-| 1   |             |                                                |               |
-| 2   |             |                                                |               |
-| 3   |             |                                                |               |
+**Bản nháp sau Bước 1 — chưa phải bản phản biện cuối chốt ở Bước 8.**
+
+| STT | Đoạn mã lỗi                                                                                        | Hậu quả khi chạy thật (ví dụ bằng dữ liệu mẫu)                                                                         | Cách sửa đúng                                                                                                                                              |
+| --- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `r.getNeededDate().getMonthValue() == targetMonth.getMonthValue()` trong `listRequests`            | Tháng `2026-12` có thể khớp nhầm yêu cầu cùng tháng của năm khác, ví dụ yêu cầu 2025-12; lọc không đúng cả năm/tháng.  | So sánh khoảng ngày `neededDate >= startOfMonth` và `neededDate < nextMonth`, hoặc so sánh đầy đủ `YearMonth.from(r.getNeededDate()).equals(targetMonth)`. |
+| 2   | `if (request.getModifyCount() > MAX_INCREASE_COUNT)` trong `increaseQuantity`                      | Với `modifyCount == 3`, điều kiện sai nên lần tăng thứ tư vẫn được phép; số lần tăng vượt giới hạn 3.                  | Dùng `if (request.getModifyCount() >= MAX_INCREASE_COUNT)`.                                                                                                |
+| 3   | `IssueRequest request = issueRequestRepository.findById(requestId).get()` trong `increaseQuantity` | Khi tăng yêu cầu với id không tồn tại, `.get()` có thể ném `NoSuchElementException` thay vì trả `404 {"error":"..."}`. | Dùng `findById(requestId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Request not found"))`.                                                 |
 
 ---
 
