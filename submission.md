@@ -4,8 +4,8 @@
 - **Họ và tên:**Đỗ Đức Cương
 - **Lớp:**CNTT4
 - **Link repository GitHub:**https://github.com/HaruHaru08/HN-KS24-CNTT4_AIDD_Hackathon09
-- **Hệ điều hành:** (Windows / macOS)Windows
-- **Phiên bản Java, Node.js:**
+- **Hệ điều hành:** Windows
+- **Phiên bản Java, Node.js:** Java 17.0.12, Node.js v22.18.0
 
 ---
 
@@ -14,7 +14,9 @@
 Ghi đường dẫn các tệp quy ước dự án, đặc tả và kế hoạch trong repository (giảng viên chấm trực tiếp trên các tệp này). Ghi rõ tệp và mục chứa quyết định của bạn về trường hợp xuất kho khi không đủ tồn kho (mục 4.3):
 
 ```text
-(Ghi tại đây)
+- Quy ước dự án: AGENT.md
+- Đặc tả: docs/spec.md (quyết định xuất kho khi thiếu tồn kho tại mục "8. Quy tắc tự quyết — xuất kho khi thiếu tồn kho")
+- Kế hoạch thực thi: docs/plan.md
 ```
 
 ---
@@ -135,35 +137,19 @@ Cả hai endpoint đều trả `HTTP/1.1 200` và dữ liệu hợp lệ.
 
 ## 3. Bằng chứng chạy thật – mục 4.2 (Tăng số lượng và lịch sử)
 
-Ghi các ca: thêm 1–20 đơn vị, thêm từ 21 đơn vị, tăng vượt tồn kho, tăng bằng đúng tồn kho, tăng lần thứ 4, số lượng mới sai, yêu cầu đã qua ngày cần, xem lịch sử.
-
-```shell
-(Lệnh hoặc thao tác đã chạy)
-```
-
-```text
-(Kết quả)
-```
+Xem chi tiết lệnh và kết quả chạy thật tại **Mục 7 – Bước 4 – tăng số lượng và lịch sử** bên dưới (bao gồm tăng `#5` 3 lần với +20/+40/+50 cho fee lần 3 `276000`, lần 4 `409`; `#6` lên `12` `200`, lên `13` `409`; `#7` `409`; `#3` `409`; payload sai `400`; `GET /api/requests/6/history` `200`).
 
 ---
 
 ## 4. Bằng chứng chạy thật – mục 4.3 (Xuất kho và báo cáo)
 
-Ghi các ca: phí quản lý làm tròn xuống, phí quản lý tối thiểu, giao tận nơi có phí và được miễn phí, tồn kho giảm sau khi xuất, cách giao sai, xuất yêu cầu chưa duyệt, xuất khi không đủ tồn kho (theo quyết định của bạn), báo cáo một tháng, báo cáo sai tham số.
-
-```shell
-(Lệnh hoặc thao tác đã chạy)
-```
-
-```text
-(Kết quả)
-```
+Xem chi tiết lệnh và kết quả chạy thật tại **Mục 7 – Bước 5 – xuất kho và tính phí** và **Bước 6 – báo cáo xuất kho theo tháng** bên dưới (bao gồm làm tròn xuống `24000`, tối thiểu `10000`, giao tận nơi có phí `30000` và miễn phí `0` từ `1.500.000`, tồn kho giảm sau khi xuất, `deliveryType` sai `400`, xuất yêu cầu chưa duyệt `409`, xuất thiếu tồn kho `#8` `409` giữ nguyên `APPROVED` và tồn kho `30`, báo cáo tháng `2026-12`/`2026-11`/`2025-12`/`2026-01` `200` và tham số sai `400`).
 
 ---
 
 ## 5. Phản biện mã agent – mục 4.4 (`sample-agent.diff`)
 
-**Bản nháp sau Bước 1 — chưa phải bản phản biện cuối chốt ở Bước 8.**
+**Bản phản biện cuối chốt ở Bước 8.**
 
 | STT | Đoạn mã lỗi                                                                                        | Hậu quả khi chạy thật (ví dụ bằng dữ liệu mẫu)                                                                         | Cách sửa đúng                                                                                                                                              |
 | --- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -178,8 +164,53 @@ Ghi các ca: phí quản lý làm tròn xuống, phí quản lý tối thiểu, 
 Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `git status` và `npm run build` (trong `frontend/`). Ghi 1–2 câu nhận xét: có tệp nào bị sửa ngoài phạm vi không.
 
 ```text
-(Dán kết quả tại đây)
+$ git log --oneline
+0480ad8 feat: connect stockroom actions in React UI
+a15e9d3 feat: add monthly issued-stock report
+1fa485a feat: issue approved requests and calculate fees
+da8be49 feat: add quantity increases and history
+2bb7a25 feat: approve pending issue requests
+0bffd43 feat: filter requests by month and status
+9b4f72f fix: enforce material pack size on request creation
+35ea362 docs: add agent conventions specification and plan
+13f1bbb first commit
+
+$ git diff --stat 13f1bbb HEAD
+ AGENT.md                                           | 261 ++++++++++++++
+ docs/plan.md                                       | 340 ++++++++++++++++++
+ docs/spec.md                                       | 390 +++++++++++++++++++++
+ .../controller/IssueRequestController.java         |  30 +-
+ .../com/stockroom/controller/ReportController.java |  24 ++
+ .../com/stockroom/dto/IncreaseQuantityRequest.java |  21 ++
+ .../com/stockroom/dto/IssueDeliveryRequest.java    |  17 +
+ .../stockroom/dto/MonthlyIssueReportResponse.java  |  72 ++++
+ .../com/stockroom/model/IssueQuantityHistory.java  |  89 +++++
+ .../repository/IssueQuantityHistoryRepository.java |  10 +
+ .../repository/IssueRequestRepository.java         |  14 +
+ .../stockroom/repository/MaterialRepository.java   |   9 +
+ .../com/stockroom/service/IssueRequestService.java | 237 ++++++++++++-
+ stockroom-supply/doc/requirements.md               | 267 ++++++++++++++
+ stockroom-supply/frontend/src/App.jsx              | 224 ++++++++----
+ stockroom-supply/frontend/src/api/requestsApi.js   |  42 ++-
+ stockroom-supply/frontend/src/styles.css           |   1 +
+ submission.md                                      | 278 ++++++++++++++-
+ 18 files changed, 2254 insertions(+), 72 deletions(-)
+
+$ git status -s
+?? .vscode/
+?? stockroom-supply/backend/bin/
+
+$ npm run build
+> stockroom-frontend@1.0.0 build
+> vite build
+✓ 32 modules transformed.
+dist/index.html                   0.42 kB │ gzip:  0.29 kB
+dist/assets/index-C10UJRGn.css    1.01 kB │ gzip:  0.49 kB
+dist/assets/index-VuHa1t96.js   151.02 kB │ gzip: 48.43 kB
+✓ built in 542ms
 ```
+
+Nhận xét phạm vi sửa: Không có tệp nào ngoài phạm vi bị sửa; `database/init.sql`, `sample-agent.diff`, `.env` và cấu hình `STOCKROOM_TODAY` đều được giữ nguyên.
 
 ---
 
